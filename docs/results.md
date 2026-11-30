@@ -262,3 +262,28 @@ Recall: portscan 98.8%, dos 90.1%, bruteforce 58.8%, web 59.4% (32 test bundles)
 
 Notebook runs top to bottom and reproduces the earlier results.
 
+## Lab test of the 20-flow window model (rf_window_v1)
+| Capture | Bundles | Labelled correctly |
+|---|---|---|
+| benign_02 + benign_03 | 161 | 100% |
+| portscan_01 | 3,277 | 99.8% |
+| dos_01 | 50 | 100% |
+| bruteforce_03 (one login attempt per connection) | 30 | 100% |
+| bruteforce_02 (first hydra run) | 16 | 0% |
+| web_01 | 4 | 0% |
+
+Per-flow models (A, B, C) detected almost none of the lab port scan.
+Brute force is detected in one capture and missed in the other; cause not yet known.
+Web attacks are not detected (only 4 lab bundles, 77 training bundles in CIC).
+
+## Brute-force captures
+| Capture | Bundles | Detected |
+|---|---|---|
+| bruteforce_03 (one login attempt per connection) | 30 | 100% |
+| bruteforce_02 (hydra) | 16 | 0% |
+| bruteforce_hydra-01 (hydra re-run) | 25 | 0% |
+
+Hydra bundles carry about 18 packets sent and 17 received per flow, against
+about 8.5 for the detected capture. The model's top two features are packet
+counts, so hydra traffic likely falls outside what it learned. Not yet verified
+against the full CIC brute-force distribution.
