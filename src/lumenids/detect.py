@@ -1,0 +1,172 @@
+"""Score a Zeek conn.log (JSON format) and print one alert per suspicious bundle.
+
+Replay a finished log:
+    lumen-detect --model models/rf_window_v1.joblib --log data/captures/zeek_portscan_01/conn.log
+
+Follow a log that Zeek is still writing:
+    lumen-detect --model models/rf_window_v1.joblib --log conn.log --follow
+
+Every source IP gets its own buffer. When a buffer holds K flows, the bundle is
+scored and the buffer starts again. Alerts are printed as JSON lines.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from collections import defaultdict
+
+import joblib
+import pandas as pd
+
+from .features import K, bundle_features
+
+
+def _num(value):
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def parse_flow(rec):
+    """Return (ts, src_ip, flow) for one conn.log record, or None if unusable.
+
+    flow is (dst_ip, dst_port, fwd_pkts, bwd_pkts). Missing packet counts are 0,
+    the same rule that was used for training.
+    """
+    try:
+        ts = float(rec["ts"])
+        src = rec["id.orig_h"]
+        dst = rec["id.resp_h"]
+        port = int(rec["id.resp_p"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return ts, src, (dst, port, _num(rec.get("orig_pkts")), _num(rec.get("resp_pkts")))
+
+
+class Detector:
+    def __init__(self, model_path, k=K):
+        saved = joblib.load(model_path)
+        self.model = saved["model"]
+        self.features = saved["features"]
+        self.k = k
+        self.buffers = defaultdict(list)
+        self.stats = {"flows": 0, "skipped": 0, "bundles": 0, "alerts": 0}
+
+    def add(self, rec):
+        """Add one record. Returns a finished bundle dict, or None."""
+        parsed = parse_flow(rec)
+        if parsed is None:
+            self.stats["skipped"] += 1
+            return None
+        ts, src, flow = parsed
+        self.stats["flows"] += 1
+        buf = self.buffers[src]
+        buf.append(flow)
+        if len(buf) < self.k:
+            return None
+        feats = bundle_features(buf)
+        self.buffers[src] = []
+        self.stats["bundles"] += 1
+        return {"ts": ts, "src_ip": src, "features": feats}
+
+    def score(self, bundles, include_benign=False):
+        """Score finished bundles. Returns a list of alert dicts."""
+        if not bundles:
+            return []
+        frame = pd.DataFrame([[b["features"][c] for c in self.features] for b in bundles],
+                             columns=self.features)
+        proba = self.model.predict_proba(frame)
+        classes = list(self.model.classes_)
+        alerts = []
+        for b, p in zip(bundles, proba):
+            best = max(range(len(classes)), key=lambda i: p[i])
+            label = str(classes[best])
+            if label == "benign" and not include_benign:
+                continue
+            alerts.append({
+                "time": b["ts"],
+                "src_ip": b["src_ip"],
+                "label": label,
+                "confidence": round(float(p[best]), 3),
+                "bundle_flows": self.k,
+                "features": {k: round(v, 3) for k, v in b["features"].items()},
+            })
+        self.stats["alerts"] += sum(1 for a in alerts if a["label"] != "benign")
+        return alerts
+
+
+def _emit(alerts, out):
+    for a in alerts:
+        out.write(json.dumps(a) + "\n")
+    out.flush()
+
+
+def _records(handle, follow, poll=0.2):
+    """Yield parsed JSON records; with follow=True keep waiting for new lines."""
+    partial = ""
+    bad = 0
+    while True:
+        chunk = handle.readline()
+        if not chunk:
+            if not follow:
+                return
+            time.sleep(poll)
+            continue
+        if not chunk.endswith("\n"):          # Zeek is still writing this line
+            partial += chunk
+            continue
+        line, partial = partial + chunk, ""
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        try:
+            yield json.loads(line)
+        except json.JSONDecodeError:
+            bad += 1
+            if bad == 5:
+                print("warning: several lines are not JSON. Run Zeek with "
+                      "LogAscii::use_json=T", file=sys.stderr)
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description="Lumen IDS: detect attacks in a Zeek conn.log")
+    ap.add_argument("--model", required=True, help="saved model (.joblib)")
+    ap.add_argument("--log", required=True, help="Zeek conn.log in JSON format")
+    ap.add_argument("--follow", action="store_true", help="keep reading new lines (live mode)")
+    ap.add_argument("--from-start", action="store_true", help="with --follow, start at the top of the file")
+    ap.add_argument("--all", action="store_true", help="also print benign bundles (for debugging)")
+    ap.add_argument("--out", help="write alerts to this file instead of the screen")
+    args = ap.parse_args(argv)
+
+    det = Detector(args.model)
+    out = open(args.out, "w") if args.out else sys.stdout
+    t0 = time.perf_counter()
+    try:
+        with open(args.log, "r", encoding="utf-8") as fh:
+            if args.follow and not args.from_start:
+                fh.seek(0, 2)
+            if args.follow:
+                for rec in _records(fh, follow=True):
+                    done = det.add(rec)
+                    if done:
+                        _emit(det.score([done], include_benign=args.all), out)
+            else:
+                done = [b for b in (det.add(r) for r in _records(fh, follow=False)) if b]
+                _emit(det.score(done, include_benign=args.all), out)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        if args.out:
+            out.close()
+    secs = time.perf_counter() - t0
+    s = det.stats
+    print(f"flows read {s['flows']}, skipped {s['skipped']}, bundles scored {s['bundles']}, "
+          f"alerts {s['alerts']}, {secs:.2f} s", file=sys.stderr)
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

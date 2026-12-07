@@ -1,40 +1,33 @@
-import numpy as np
-import pandas as pd
+"""Feature code shared by training (notebook 07) and live detection.
+
+A bundle is K consecutive flows from one source IP. Each flow is a tuple
+(dst_ip, dst_port, fwd_pkts, bwd_pkts). Training and detection must use this
+same function, otherwise the model sees different numbers in the tool than it
+saw during training.
+"""
+from __future__ import annotations
+
+K = 20  # flows per bundle
+
+FEATURES = [
+    "n_dst_ports", "n_dst_hosts", "top_port_share",
+    "no_reply_share", "mean_fwd_pkts", "mean_bwd_pkts",
+]
 
 
-def zeek_to_common(conn: pd.DataFrame) -> pd.DataFrame:
-    """Map Zeek connection records to the common Lumen IDS feature schema."""
-    d = conn.copy()
-
-    numeric_cols = [
-        "duration", "orig_bytes", "resp_bytes",
-        "orig_pkts", "resp_pkts", "id.resp_p"
-    ]
-
-    for col in numeric_cols:
-        d[col] = pd.to_numeric(d[col], errors="coerce")
-
-    d[numeric_cols] = d[numeric_cols].fillna(0)
-
-    hist = d["history"].fillna("").astype(str)
-    total_s = d["duration"].replace(0, np.nan)
-
-    out = pd.DataFrame({
-        "dst_port": d["id.resp_p"],
-        "duration_us": d["duration"] * 1_000_000,
-        "fwd_pkts": d["orig_pkts"],
-        "bwd_pkts": d["resp_pkts"],
-        "fwd_bytes": d["orig_bytes"],
-        "bwd_bytes": d["resp_bytes"],
-        "bytes_per_s": (
-            (d["orig_bytes"] + d["resp_bytes"]) / total_s
-        ).fillna(0),
-        "pkts_per_s": (
-            (d["orig_pkts"] + d["resp_pkts"]) / total_s
-        ).fillna(0),
-        "syn_count": hist.str.count("[SsHh]"),
-        "rst_count": hist.str.count("[Rr]"),
-        "fin_count": hist.str.count("[Ff]"),
-    })
-
-    return out
+def bundle_features(flows):
+    """Return the six bundle features for a list of flows."""
+    n = len(flows)
+    if n == 0:
+        raise ValueError("a bundle needs at least one flow")
+    port_counts = {}
+    for _dst, port, _fwd, _bwd in flows:
+        port_counts[port] = port_counts.get(port, 0) + 1
+    return {
+        "n_dst_ports": len(port_counts),
+        "n_dst_hosts": len({f[0] for f in flows}),
+        "top_port_share": max(port_counts.values()) / n,
+        "no_reply_share": sum(1 for f in flows if f[3] == 0) / n,
+        "mean_fwd_pkts": sum(f[2] for f in flows) / n,
+        "mean_bwd_pkts": sum(f[3] for f in flows) / n,
+    }
