@@ -287,3 +287,11 @@ Hydra bundles carry about 18 packets sent and 17 received per flow, against
 about 8.5 for the detected capture. The model's top two features are packet
 counts, so hydra traffic likely falls outside what it learned. Not yet verified
 against the full CIC brute-force distribution.
+
+## Replay detector (lumen-detect) on lab captures
+Same model (rf_window_v1) run as a command-line tool on each conn.log.
+Results match notebook 07: portscan_01 3,274 of 3,277 bundles, dos_01 50 of 50,
+bruteforce_03 30 of 30, benign_02 + benign_03 0 alerts in 161 bundles.
+Hydra captures and web_01 are not detected (known limitations).
+Whole portscan_01 (65,554 flows) scored in 0.63 s in batch mode.
+Live per-bundle latency not measured yet.
