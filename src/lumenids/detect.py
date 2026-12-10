@@ -113,6 +113,7 @@ def _records(handle, follow, poll=0.05):
         if not chunk:
             if not follow:
                 return
+            yield None                      # caught up: lets the caller score what it has
             time.sleep(poll)
             continue
         if not chunk.endswith("\n"):          # Zeek is still writing this line
@@ -150,17 +151,33 @@ def main(argv=None):
             if args.follow and not args.from_start:
                 fh.seek(0, 2)
             if args.follow:
+                det.model.n_jobs = 1        # one row at a time is faster without a thread pool
+                pending = []                # (bundle, time it was completed)
+
+                def flush():
+                    if not pending:
+                        return
+                    alerts = det.score([b for b, _ in pending], include_benign=args.all)
+                    now_perf, now_wall = time.perf_counter(), time.time()
+                    by_src_ts = {(b["src_ip"], b["ts"]): t for b, t in pending}
+                    for a in alerts:
+                        t_done = by_src_ts[(a["src_ip"], a["time"])]
+                        a["timing"] = {"scoring_ms": round((now_perf - t_done) * 1000, 2),
+                                       "delay_s": round(now_wall - a["time"], 2)}
+                    for b, t_done in pending:
+                        timings.append(((now_perf - t_done) * 1000, now_wall - b["ts"]))
+                    pending.clear()
+                    _emit(alerts, out)
+
                 for rec in _records(fh, follow=True):
-                    t_read = time.perf_counter()
+                    if rec is None:
+                        flush()
+                        continue
                     done = det.add(rec)
                     if done:
-                        alerts = det.score([done], include_benign=args.all)
-                        scoring_ms = (time.perf_counter() - t_read) * 1000
-                        delay_s = time.time() - done["ts"]   # same clock as Zeek on the sensor
-                        for a in alerts:
-                            a["timing"] = {"scoring_ms": round(scoring_ms, 2), "delay_s": round(delay_s, 2)}
-                        timings.append((scoring_ms, delay_s))
-                        _emit(alerts, out)
+                        pending.append((done, time.perf_counter()))
+                        if len(pending) >= 50:
+                            flush()
             else:
                 done = [b for b in (det.add(r) for r in _records(fh, follow=False)) if b]
                 _emit(det.score(done, include_benign=args.all), out)
