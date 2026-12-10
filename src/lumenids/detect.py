@@ -104,7 +104,7 @@ def _emit(alerts, out):
     out.flush()
 
 
-def _records(handle, follow, poll=0.2):
+def _records(handle, follow, poll=0.05):
     """Yield parsed JSON records; with follow=True keep waiting for new lines."""
     partial = ""
     bad = 0
@@ -144,15 +144,23 @@ def main(argv=None):
     det = Detector(args.model)
     out = open(args.out, "w") if args.out else sys.stdout
     t0 = time.perf_counter()
+    timings = []
     try:
         with open(args.log, "r", encoding="utf-8") as fh:
             if args.follow and not args.from_start:
                 fh.seek(0, 2)
             if args.follow:
                 for rec in _records(fh, follow=True):
+                    t_read = time.perf_counter()
                     done = det.add(rec)
                     if done:
-                        _emit(det.score([done], include_benign=args.all), out)
+                        alerts = det.score([done], include_benign=args.all)
+                        scoring_ms = (time.perf_counter() - t_read) * 1000
+                        delay_s = time.time() - done["ts"]   # same clock as Zeek on the sensor
+                        for a in alerts:
+                            a["timing"] = {"scoring_ms": round(scoring_ms, 2), "delay_s": round(delay_s, 2)}
+                        timings.append((scoring_ms, delay_s))
+                        _emit(alerts, out)
             else:
                 done = [b for b in (det.add(r) for r in _records(fh, follow=False)) if b]
                 _emit(det.score(done, include_benign=args.all), out)
@@ -165,6 +173,12 @@ def main(argv=None):
     s = det.stats
     print(f"flows read {s['flows']}, skipped {s['skipped']}, bundles scored {s['bundles']}, "
           f"alerts {s['alerts']}, {secs:.2f} s", file=sys.stderr)
+    if timings:
+        sc = sorted(t[0] for t in timings)
+        dl = sorted(t[1] for t in timings)
+        mid = len(sc) // 2
+        print(f"live timing over {len(sc)} bundles: scoring median {sc[mid]:.2f} ms, max {sc[-1]:.2f} ms; "
+              f"flow-start to alert median {dl[mid]:.2f} s, max {dl[-1]:.2f} s", file=sys.stderr)
     return 0
 
 
