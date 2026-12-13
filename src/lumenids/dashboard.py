@@ -101,6 +101,7 @@ summary::-webkit-details-marker { display: none; }
 .evidence { padding: 2px 16px 16px calc(16px + 9.5rem + 18px); }
 .evidence h3 { margin: 14px 0 6px; font-size: .95rem; }
 .ev { display: grid; grid-template-columns: 15rem 1fr; gap: 2px 14px; align-items: center; margin: 8px 0; }
+.legend { margin: 0 0 2px; font-size: .85rem; color: var(--muted); }
 .ev-name { font-size: .92rem; }
 .track { position: relative; height: 8px; background: var(--line); border-radius: 4px; }
 .mark { position: absolute; top: -4px; width: 4px; height: 16px; transform: translateX(-50%); border-radius: 2px; }
@@ -173,6 +174,7 @@ function evidence(a) {
   const x = a.explanation;
   if (x && x.top_features && x.top_features.length) {
     box.append(el("h3", null, "What stood out"));
+    box.append(el("p", "legend", "On each bar, the coloured mark is this alert and the grey mark is normal traffic."));
     for (const t of x.top_features) {
       const row = el("div", "ev");
       row.append(el("div", "ev-name", t.meaning || t.feature));
