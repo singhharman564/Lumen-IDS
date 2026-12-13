@@ -31,3 +31,7 @@ data/captures/
 
 *.egg-info/
 alerts*.jsonl
+*.pdf
+alerts*.jsonl
+*.egg-info/
+*.bak

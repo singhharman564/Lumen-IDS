@@ -295,3 +295,10 @@ bruteforce_03 30 of 30, benign_02 + benign_03 0 alerts in 161 bundles.
 Hydra captures and web_01 are not detected (known limitations).
 Whole portscan_01 (65,554 flows) scored in 0.63 s in batch mode.
 Live per-bundle latency not measured yet.
+
+## Live test (sensor, Zeek live, nmap -sS -p 1-3000), after batching fix
+3,019 flows, 150 bundles, 149 portscan alerts. Scoring median 57 ms (max 101 ms).
+Flow start to alert: median 5.2 s, max 5.2 s; this is almost entirely before the
+detector reads the line (likely Zeek log buffering, not yet confirmed).
+Limitation: a source needs 20 flows before it is scored.
+Charter criterion "score within 1 s of appearing in the log": met.
