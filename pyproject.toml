@@ -9,6 +9,9 @@ description = "Explainable machine-learning intrusion detection on Zeek logs"
 requires-python = ">=3.10"
 dependencies = ["numpy", "pandas", "scikit-learn", "joblib"]
 
+[project.optional-dependencies]
+explain = ["shap"]
+
 [project.scripts]
 lumen-detect = "lumenids.detect:main"
 

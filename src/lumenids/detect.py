@@ -51,6 +51,8 @@ class Detector:
         saved = joblib.load(model_path)
         self.model = saved["model"]
         self.features = saved["features"]
+        self.baseline = saved.get("baseline")      # median benign values, used in explanations
+        self.explainer = None
         self.k = k
         self.buffers = defaultdict(list)
         self.stats = {"flows": 0, "skipped": 0, "bundles": 0, "alerts": 0}
@@ -72,6 +74,10 @@ class Detector:
         self.stats["bundles"] += 1
         return {"ts": ts, "src_ip": src, "features": feats}
 
+    def enable_explanations(self, **kwargs):
+        from .explain import Explainer          # needs the shap package
+        self.explainer = Explainer(self.model, self.features, self.baseline, **kwargs)
+
     def score(self, bundles, include_benign=False):
         """Score finished bundles. Returns a list of alert dicts."""
         if not bundles:
@@ -80,7 +86,7 @@ class Detector:
                              columns=self.features)
         proba = self.model.predict_proba(frame)
         classes = list(self.model.classes_)
-        alerts = []
+        alerts, raw = [], []
         for b, p in zip(bundles, proba):
             best = max(range(len(classes)), key=lambda i: p[i])
             label = str(classes[best])
@@ -94,6 +100,9 @@ class Detector:
                 "bundle_flows": self.k,
                 "features": {k: round(v, 3) for k, v in b["features"].items()},
             })
+            raw.append(b["features"])
+        if self.explainer:
+            self.explainer.explain([(a, r) for a, r in zip(alerts, raw) if a["label"] != "benign"])
         self.stats["alerts"] += sum(1 for a in alerts if a["label"] != "benign")
         return alerts
 
@@ -139,10 +148,18 @@ def main(argv=None):
     ap.add_argument("--follow", action="store_true", help="keep reading new lines (live mode)")
     ap.add_argument("--from-start", action="store_true", help="with --follow, start at the top of the file")
     ap.add_argument("--all", action="store_true", help="also print benign bundles (for debugging)")
+    ap.add_argument("--explain", action="store_true",
+                    help="add a SHAP explanation to every alert (needs: pip install shap)")
     ap.add_argument("--out", help="write alerts to this file instead of the screen")
     args = ap.parse_args(argv)
 
     det = Detector(args.model)
+    if args.explain:
+        try:
+            det.enable_explanations()
+        except RuntimeError as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
     out = open(args.out, "w") if args.out else sys.stdout
     t0 = time.perf_counter()
     timings = []
@@ -190,6 +207,9 @@ def main(argv=None):
     s = det.stats
     print(f"flows read {s['flows']}, skipped {s['skipped']}, bundles scored {s['bundles']}, "
           f"alerts {s['alerts']}, {secs:.2f} s", file=sys.stderr)
+    if det.explainer:
+        print(f"explanations: {det.explainer.computed} calculated, {det.explainer.reused} reused from cache",
+              file=sys.stderr)
     if timings:
         sc = sorted(t[0] for t in timings)
         dl = sorted(t[1] for t in timings)
