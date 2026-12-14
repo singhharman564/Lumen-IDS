@@ -302,3 +302,24 @@ Flow start to alert: median 5.2 s, max 5.2 s; this is almost entirely before the
 detector reads the line (likely Zeek log buffering, not yet confirmed).
 Limitation: a source needs 20 flows before it is scored.
 Charter criterion "score within 1 s of appearing in the log": met.
+
+## Live dashboard test (14 Dec 2026)
+
+Setup: Zeek 8.0.10 on the sensor VM, detector run with --follow --explain,
+dashboard viewed on the host PC through an SSH tunnel. Attack from Kali:
+nmap -sS -p 1-3000 against Metasploitable (inside the isolated lab).
+
+| Measure | Result |
+|---|---|
+| Packets seen by Zeek | 6,095, 0 dropped |
+| Flows read | 3,005, 0 skipped |
+| Bundles scored | 150 |
+| Alerts | 149 (all portscan) |
+| Scoring time | median 57 ms, max 119 ms |
+| Flow start to alert | median 5.27 s, max 6.05 s |
+| Explanations | 3 calculated, 146 reused from cache |
+
+Each alert appears in the dashboard with a plain-English reason and evidence
+bars comparing the alert with normal traffic. Scoring meets the one-second
+charter goal; the end-to-end delay of about 5 s occurs before the detector
+reads the log line and is currently unexplained.
