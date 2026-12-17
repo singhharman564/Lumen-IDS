@@ -1,0 +1,5 @@
+# Shell scripts and the demo log must keep Linux line endings (LF), even on Windows,
+# or the container fails with "/bin/sh^M: not found".
+*.sh text eol=lf
+demo/*.log text eol=lf
+*.joblib binary

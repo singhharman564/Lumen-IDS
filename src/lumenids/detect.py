@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
 import time
 from collections import defaultdict
@@ -141,6 +142,14 @@ def _records(handle, follow, poll=0.05):
                       "LogAscii::use_json=T", file=sys.stderr)
 
 
+def _stop_on_sigterm():
+    """Treat SIGTERM (sent by `docker stop`) like Ctrl+C, so the summary still prints."""
+    def handler(signum, frame):
+        raise KeyboardInterrupt
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, handler)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description="Lumen IDS: detect attacks in a Zeek conn.log")
     ap.add_argument("--model", required=True, help="saved model (.joblib)")
@@ -153,6 +162,7 @@ def main(argv=None):
     ap.add_argument("--out", help="write alerts to this file instead of the screen")
     args = ap.parse_args(argv)
 
+    _stop_on_sigterm()
     det = Detector(args.model)
     if args.explain:
         try:

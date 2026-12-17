@@ -15,6 +15,7 @@ explain = ["shap"]
 [project.scripts]
 lumen-detect = "lumenids.detect:main"
 lumen-dashboard = "lumenids.dashboard:main"
+lumen-replay = "lumenids.replay:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

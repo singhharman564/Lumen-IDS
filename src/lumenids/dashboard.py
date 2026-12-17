@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import signal
 import sys
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -340,6 +341,11 @@ def main(argv=None):
     ap.add_argument("--port", type=int, default=8000)
     args = ap.parse_args(argv)
     server = make_server(args.alerts, args.host, args.port)
+
+    def _sigterm(signum, frame):            # `docker stop` sends SIGTERM: stop like Ctrl+C
+        raise KeyboardInterrupt
+    if hasattr(signal, "SIGTERM"):
+        signal.signal(signal.SIGTERM, _sigterm)
     shown = "localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host
     print(f"Lumen IDS dashboard: http://{shown}:{args.port}  (reading {args.alerts}; Ctrl+C to stop)",
           file=sys.stderr)

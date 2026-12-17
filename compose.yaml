@@ -1,0 +1,32 @@
+# One-command demo:  docker compose up --build
+# then open http://localhost:8000. Stop with Ctrl+C, clean up with: docker compose down -v
+# Port 8000 busy? Pick another, e.g. in PowerShell:  $env:LUMEN_PORT=9000; docker compose up --build
+name: lumen-ids
+
+services:
+  detector:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: lumen-ids:demo
+    command: ["docker/demo.sh"]
+    environment:
+      REPLAY_SPEED: "10"       # 1 = real time (about 10 minutes)
+      REPLAY_MAX_GAP: "0.1"
+      LUMEN_PORT: "${LUMEN_PORT:-8000}"   # only used for the "Open http://..." message
+    volumes:
+      - shared:/shared
+
+  dashboard:
+    image: lumen-ids:demo
+    depends_on:
+      - detector
+    command: ["lumen-dashboard", "--alerts", "/shared/alerts.jsonl", "--host", "0.0.0.0", "--port", "${LUMEN_PORT:-8000}"]
+    # The dashboard has no login, so it is published on this computer only (127.0.0.1).
+    ports:
+      - "127.0.0.1:${LUMEN_PORT:-8000}:${LUMEN_PORT:-8000}"
+    volumes:
+      - shared:/shared
+
+volumes:
+  shared:

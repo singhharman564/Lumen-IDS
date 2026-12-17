@@ -35,3 +35,7 @@ alerts*.jsonl
 alerts*.jsonl
 *.egg-info/
 *.bak
+
+# Docker demo: these two files ARE committed so the one-command demo works
+!demo/sample_conn.log
+!models/rf_window_v1.joblib

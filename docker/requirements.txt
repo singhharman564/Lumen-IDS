@@ -1,0 +1,7 @@
+# Same versions as the PC and the sensor. The model file was saved with
+# scikit-learn 1.9.1, so this one must not change without retraining.
+scikit-learn==1.9.1
+numpy==2.4.6
+pandas==3.0.6
+joblib==1.6.0
+shap==0.54.1

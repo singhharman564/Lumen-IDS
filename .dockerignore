@@ -1,0 +1,16 @@
+# Keep the build context small: only src, demo, docker, the one model and pyproject are needed.
+.git
+.venv
+venv
+data
+notebooks
+docs
+tests
+**/__pycache__
+**/*.egg-info
+*.pdf
+*.pcap
+*.pcapng
+alerts*.jsonl
+models/*
+!models/rf_window_v1.joblib
