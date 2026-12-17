@@ -1,2 +1,153 @@
-# Lumen-IDS
-An open-source AI-powered Intrusion Detection System (IDS) designed to detect and analyse suspicious network activity using machine learning and cybersecurity techniques.
+# Lumen IDS
+
+**An open-source, network-based intrusion detector that explains every alert.**
+
+Lumen IDS reads [Zeek](https://zeek.org) connection logs, groups each source's traffic
+into bundles of 20 connections, and uses a Random Forest to label each bundle as
+benign, port scan, denial of service, brute force or web attack. Every alert comes
+with a plain-English reason built from SHAP values, for example:
+
+> flagged as portscan mainly because distinct destination ports = 20 (normal traffic: 3);
+> share of flows to the most-used port = 0.05 (normal traffic: 0.75);
+> average packets sent per flow = 1 (normal traffic: 4.1)
+
+Alerts are written as JSON lines and shown in a small web dashboard.
+
+![Lumen IDS dashboard showing port scan alerts with their explanations](docs/images/dashboard.png)
+
+> Lumen IDS is a learning project by a cybersecurity student. It detects some attack
+> types well and misses others; see [Limitations](#limitations) before relying on it.
+
+## Try the demo (one command)
+
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop/) (or Docker
+Engine with Compose) and Git. No Zeek, lab or dataset is needed.
+
+```
+git clone https://github.com/singhharman564/Lumen-IDS.git
+cd Lumen-IDS
+docker compose up --build
+```
+
+Then open **http://localhost:8000**. The first build takes a minute or two.
+
+The demo replays `demo/sample_conn.log`, real Zeek records from the author's isolated
+lab: normal traffic, then a port scan, a SYN flood and an FTP brute-force run. It
+plays at 10x speed and takes about two minutes. You should see about **175 alerts**
+(97 port scan, 49 DoS, 29 brute force) and none during the normal traffic.
+
+- Stop with `Ctrl+C`. Remove the demo's container and volume with `docker compose down -v`.
+- Port 8000 already in use? Choose another one. In PowerShell:
+  `$env:LUMEN_PORT=9000; docker compose up --build`. In bash:
+  `LUMEN_PORT=9000 docker compose up --build`.
+- The dashboard has no login, so Docker publishes it on `127.0.0.1` only.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A[Network traffic] --> B[Zeek<br/>conn.log in JSON]
+    B --> C[lumen-detect<br/>bundles of 20 flows per source IP]
+    C --> D[Random Forest<br/>6 behaviour features]
+    D --> E[SHAP explanation<br/>top 3 reasons]
+    E --> F[alerts.jsonl]
+    F --> G[lumen-dashboard<br/>web page]
+```
+
+1. **Zeek** turns packets into one record per connection (`conn.log`, JSON format).
+2. **`lumen-detect`** keeps a buffer per source IP. When a source has 20 new
+   connections, it computes six behaviour features for that bundle:
+
+   | Feature | Meaning |
+   |---|---|
+   | `n_dst_ports` | distinct destination ports |
+   | `n_dst_hosts` | distinct destination hosts |
+   | `top_port_share` | share of flows to the most-used port |
+   | `no_reply_share` | share of flows with no reply |
+   | `mean_fwd_pkts` | average packets sent per flow |
+   | `mean_bwd_pkts` | average packets received per flow |
+
+3. A **Random Forest** (200 trees, trained on CIC-IDS2017) labels the bundle.
+4. For every alert, **SHAP** finds the features that pushed the model toward that
+   label and compares them with typical benign values. Identical bundles share one
+   explanation, which keeps a long scan cheap to explain.
+5. **`lumen-dashboard`** serves the alerts on a page that refreshes itself.
+
+Why bundles instead of single connections? Models that scored 99% on single CIC-IDS2017
+flows failed on real lab traffic, because one scan connection looks just like a
+refused connection, and timing and byte counts differ between datasets. Behaviour
+over 20 connections carries across much better. The full story is in
+[docs/results.md](docs/results.md).
+
+## Results
+
+All lab attacks were run only inside an isolated VirtualBox network.
+
+| Test | Result |
+|---|---|
+| CIC-IDS2017, time-ordered split | false alarm rate 0.82%, detection 91.8% (port scan 98.8%, DoS 90.1%, brute force 58.8%, web 59.4%) |
+| Lab, normal traffic | 161 of 161 bundles correctly benign (0 false alarms) |
+| Lab, port scan (nmap) | 3,274 of 3,277 bundles detected |
+| Lab, SYN flood | 50 of 50 |
+| Lab, FTP brute force (one login per connection) | 30 of 30 |
+| Lab, hydra brute force | 0% detected |
+| Lab, web attacks | 0 of 4 |
+| Live on a Zeek sensor (nmap -sS -p 1-3000) | 149 of 150 bundles alerted; scoring median 57 ms |
+
+Details, including the experiments that did not work, are in
+[docs/results.md](docs/results.md).
+
+## Limitations
+
+- **Web attacks and hydra brute force are not detected** in the lab. Brute-force
+  recall on CIC-IDS2017 is 58.8%.
+- **A source needs 20 connections** before it is scored. Slow or tiny attacks may
+  never fill a bundle, and leftover connections are not scored.
+- **Narrow training data**: one public dataset and a small lab. Expect false alarms on
+  networks that look different.
+- **About 5 s from connection start to alert** on the live sensor. Scoring itself takes
+  under 0.1 s; the delay seems to happen before Zeek writes the line (not yet confirmed).
+- It only detects; it does not block traffic. The dashboard has no login.
+
+## Run it on your own Zeek logs
+
+Python 3.12 or later is easiest: `docker/requirements.txt` pins the versions the model
+was saved with (scikit-learn 1.9.1), and the pinned shap 0.54.1 needs Python 3.12.
+On Python 3.11, install the same file without the shap line and then `pip install shap`.
+
+```
+python -m venv .venv
+.venv/bin/pip install -r docker/requirements.txt     # Windows: .venv\Scripts\pip ...
+.venv/bin/pip install -e .
+```
+
+Zeek must write JSON logs (`LogAscii::use_json=T`). Then:
+
+```
+# score a finished log
+lumen-detect --model models/rf_window_v1.joblib --log conn.log --explain
+
+# follow a log that Zeek is writing, and show the alerts in the browser
+lumen-detect --model models/rf_window_v1.joblib --log conn.log --follow --explain --out alerts.jsonl
+lumen-dashboard --alerts alerts.jsonl
+```
+
+Only monitor networks you own or have permission to monitor.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `src/lumenids/` | `features.py`, `detect.py`, `explain.py`, `dashboard.py`, `replay.py` |
+| `models/rf_window_v1.joblib` | trained model, feature list and benign baseline |
+| `demo/sample_conn.log` | lab traffic used by the Docker demo |
+| `docker/`, `compose.yaml` | Docker image and the one-command demo |
+| `notebooks/` | exploration, training and evaluation (01 to 08) |
+| `tests/` | `pytest` tests |
+| `docs/` | charter, data notes, feature mapping, results |
+
+Run the tests with `pytest -q`.
+
+## License
+
+[MIT](LICENSE)
