@@ -381,3 +381,38 @@ caught 0% of port scans.
 Decision: the Random Forest stays the detector. The Isolation Forest is the M4 comparison and an optional
 second opinion; it is not switched on in the live tool. In the lab it is the only model that flags the
 nikto web scan, which is worth noting for v2.
+
+## Cross-dataset test: UNSW-NB15 (notebook 10, 19 Dec 2026)
+
+The CIC-trained models were run, unchanged, on UNSW-NB15 (four full CSV files, 2,540,047 flows, from the
+dataset author's SharePoint folder linked on the official page). Same 20-flow bundles per source IP in
+time order: 126,982 bundles. Mapping: Normal = benign, Reconnaissance = portscan, DoS = dos; the other
+UNSW categories have no CIC match and only count as detected or not.
+
+|Measure|CIC test split|UNSW-NB15|
+|-|-|-|
+|False alarm rate (Random Forest)|0.82%|10.1% (11,236 of 111,109)|
+|Attack detection (Random Forest)|91.8%|44.5% (7,059 of 15,873)|
+|False alarm rate (Isolation Forest)|1.04%|30.9%|
+
+|UNSW category|Bundles|Random Forest alerts|
+|-|-|-|
+|Generic|11,088|54.4%|
+|Exploits|2,756|22.7%|
+|Fuzzers|1,158|5.6%|
+|DoS|638|53.4%|
+|Reconnaissance|76|0%|
+|Analysis|25|8.0%|
+
+Where the false alarms come from: 98% of normal bundles from the UNSW server subnet 149.171.126.x are
+flagged (10,645 of 10,858), almost all as DoS. These bundles send about 2 packets per flow to one host
+and port with no reply, the shape of a SYN flood in CIC. Normal bundles from the client machines
+59.166.0.x: 0 false alarms in 97,110. Without the server subnet the false alarm rate is 0.59%.
+
+Normal traffic also looks different: a typical UNSW normal bundle reaches 13 ports on 8 hosts with
+about 32 packets each way per flow, against 3 ports, 5 hosts and about 3 packets in CIC. UNSW's
+reconnaissance bundles are not single-packet sweeps like nmap's, so none are caught.
+
+Conclusion: the CIC result does not generalise as is. A new network needs its own normal traffic to
+retrain or recalibrate the model. Data note: files 1 to 3 have 700,001 records each, 3 more in total
+than the documented 2,540,044; this does not affect the results.
