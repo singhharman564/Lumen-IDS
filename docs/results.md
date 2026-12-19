@@ -351,3 +351,33 @@ from flow start to alert is 0.06 s, against about 5 s on the live sensor. The
 replay writes each line instantly, so this points to the live delay happening
 before the line reaches conn.log (Zeek writes a connection only after it ends
 or times out), not in the detector. Not yet confirmed on the sensor.
+
+## Anomaly model: Isolation Forest (notebook 09, 19 Dec 2026)
+
+Trained on normal (benign) CIC training bundles only, same six features (packet counts and host/port
+counts log-transformed), same time split as notebook 07. Threshold set on the training bundles so that
+1% of them are flagged. Saved as `models/iforest_window_v1.joblib` (not in git).
+
+|Test bundles|Random Forest|Isolation Forest|Either model|
+|-|-|-|-|
+|CIC benign (false alarms)|0.82%|1.04%|1.86%|
+|CIC all attacks (detected)|91.8%|6.6%|92.8%|
+|CIC port scan / DoS / brute force / web|98.8 / 90.1 / 58.8 / 93.8%|0 / 9.6 / 0 / 0%|98.8 / 91.6 / 58.8 / 93.8%|
+|Lab benign_02 + benign_03 (161)|0 alerts|1 alert|1 alert|
+|Lab web\_01 (4)|0%|100%|100%|
+|Lab hydra (bruteforce\_02, hydra-01)|0%|0%|0%|
+
+Here "detected" means any attack label, so the Random Forest's web figure (93.8%) is higher than its
+web recall (59.4%, correct label only).
+
+Why it misses most CIC attacks: it does rank attacks above normal traffic (AUC 0.78 to 0.87), but CIC's
+normal traffic has a long tail of unusual bundles. 687 normal training bundles look exactly like a scan
+(one host, 19 or more ports, about one packet each), mostly servers such as 192.168.10.50 and CloudFront
+52.84.x sending to clients' high ports, which suggests flows recorded in the reverse direction. The
+Thursday-afternoon infiltration victim 192.168.10.8 also ran a real port scan (CIC's own description)
+that is labelled BENIGN (4,164 bundles); retraining without that source (checked separately) still
+caught 0% of port scans.
+
+Decision: the Random Forest stays the detector. The Isolation Forest is the M4 comparison and an optional
+second opinion; it is not switched on in the live tool. In the lab it is the only model that flags the
+nikto web scan, which is worth noting for v2.
