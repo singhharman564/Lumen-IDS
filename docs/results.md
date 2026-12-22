@@ -416,3 +416,27 @@ reconnaissance bundles are not single-packet sweeps like nmap's, so none are cau
 Conclusion: the CIC result does not generalise as is. A new network needs its own normal traffic to
 retrain or recalibrate the model. Data note: files 1 to 3 have 700,001 records each, 3 more in total
 than the documented 2,540,044; this does not affect the results.
+
+## Learning local normal traffic (notebook 11, 22 Dec 2026)
+
+Idea: add a new network's own normal traffic to the training data as benign (no attacks needed). Fair test
+on UNSW-NB15: local normal bundles from the first 30% of the capture (by start time), test only on the last
+70%. CIC training bundles and Random Forest settings as in notebook 07.
+
+|Model|Local normal bundles|UNSW false alarms (test period)|UNSW attack detection|
+|-|-|-|-|
+|v1 (CIC only)|0|14.56%|46.86%|
+|+1% of local normal|370|14.56%|46.85%|
+|+10%|3,702|14.43%|46.86%|
+|+100%|37,019|14.35%|46.88%|
+
+It did not help. About 95% of the false alarms come from UNSW server bundles that are identical in all six
+features to 864 CIC training bundles labelled DoS (1 host, 1 port, 2 packets sent, none back). They are UDP
+DNS queries to port 53 whose replies were not recorded (214,091 of 214,143 such flows are UDP); CIC's DoS
+attacks are all TCP. Only 430 of these server bundles fell in the local period. CIC and lab results did not
+change, except CIC web recall 59.4% to 46.9% (4 of 32 bundles).
+
+Lesson: on UNSW the problem is missing information in the features (no protocol), not missing normal
+traffic. Next experiment: a seventh feature, the share of UDP flows per bundle. Risk to check: CIC has no UDP
+attacks, so the model may learn that UDP is always normal and miss a UDP flood. The models trained here are
+not saved.
