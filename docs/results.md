@@ -440,3 +440,24 @@ Lesson: on UNSW the problem is missing information in the features (no protocol)
 traffic. Next experiment: a seventh feature, the share of UDP flows per bundle. Risk to check: CIC has no UDP
 attacks, so the model may learn that UDP is always normal and miss a UDP flood. The models trained here are
 not saved.
+
+## A seventh feature: share of UDP flows (notebook 12, 22 Dec 2026)
+
+Model v2 = v1 plus `udp_share` (share of a bundle's flows that use UDP), same bundles, settings and split.
+
+|Test|v1|v2 (+udp_share)|
+|-|-|-|
+|CIC false alarms / detection|0.82% / 91.8%|0.85% / 91.9%|
+|Lab captures|as before|identical to v1|
+|UNSW false alarms|10.1%|0.32%|
+|UNSW attack detection|44.5%|6.4%|
+|UNSW mostly-UDP attack bundles (11,255)|53.8%|0%|
+
+The UDP feature removes the UNSW false alarms but creates the blind spot we feared: not one CIC attack
+bundle contains a UDP flow (74% of CIC normal bundles do), so v2 learns that UDP means normal. UNSW's
+Generic attacks (mostly UDP) drop from 54% to 0%. v1's Generic detection and its DNS-server false alarms are
+the same effect: v1 flags anything shaped like one-way UDP traffic.
+
+Decision: the live tool keeps v1. v2 is saved as `models/rf_window_v2.joblib` (not in git) for reference.
+Judging UDP traffic properly needs UDP attacks in the training data, which CIC-IDS2017 does not have; this
+joins web attacks and hydra as future work.
