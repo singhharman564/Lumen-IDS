@@ -1,0 +1,15 @@
+name: Idea or improvement
+description: Suggest a feature, a new attack type to detect, or a better evaluation
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like Lumen IDS to do?
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why would it help?
+      description: For detection ideas, say which attack and what traffic data you would test it on.

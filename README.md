@@ -1,5 +1,7 @@
 # Lumen IDS
 
+[![tests](https://github.com/singhharman564/Lumen-IDS/actions/workflows/tests.yml/badge.svg)](https://github.com/singhharman564/Lumen-IDS/actions/workflows/tests.yml)
+
 **An open-source, network-based intrusion detector that explains every alert.**
 
 Lumen IDS reads [Zeek](https://zeek.org) connection logs, groups each source's traffic
@@ -93,6 +95,17 @@ All lab attacks were run only inside an isolated VirtualBox network.
 | Lab, hydra brute force | 0% detected |
 | Lab, web attacks | 0 of 4 |
 | Live on a Zeek sensor (nmap -sS -p 1-3000) | 149 of 150 bundles alerted; scoring median 57 ms |
+| UNSW-NB15, never trained on (cross-dataset) | false alarm rate 10.1%, detection 44.5% |
+
+**Further experiments** (all in [docs/results.md](docs/results.md), notebooks 09 to 12):
+
+- An **anomaly model** (Isolation Forest, trained on normal traffic only) caught 6.6% of CIC attacks at
+  a 1% false alarm rate. It was the only model to flag the lab's web scan.
+- On **UNSW-NB15**, 95% of the false alarms are UDP DNS lookups that look exactly like CIC's DoS
+  bundles in all six features.
+- **Adding the new network's normal traffic** to training did not fix that (14.6% to 14.4%), and
+  **adding a UDP feature** removed the false alarms but also every UDP-based attack, because CIC-IDS2017
+  has no UDP attacks to learn from. The released model is the original six-feature one.
 
 Details, including the experiments that did not work, are in
 [docs/results.md](docs/results.md).
@@ -103,8 +116,10 @@ Details, including the experiments that did not work, are in
   recall on CIC-IDS2017 is 58.8%.
 - **A source needs 20 connections** before it is scored. Slow or tiny attacks may
   never fill a bundle, and leftover connections are not scored.
-- **Narrow training data**: one public dataset and a small lab. Expect false alarms on
-  networks that look different.
+- **Does not transfer to a new network as is.** On UNSW-NB15 false alarms rose to 10.1% and
+  detection fell to 44.5%. The model has never seen UDP-based attacks, and judges UDP traffic only by
+  its shape, which flags busy DNS servers. Expect false alarms on networks that look different from
+  CIC-IDS2017 and my lab.
 - **About 5 s from connection start to alert** on the live sensor. Scoring itself takes
   under 0.1 s; the delay seems to happen before Zeek writes the line (not yet confirmed).
 - It only detects; it does not block traffic. The dashboard has no login.
@@ -142,11 +157,14 @@ Only monitor networks you own or have permission to monitor.
 | `models/rf_window_v1.joblib` | trained model, feature list and benign baseline |
 | `demo/sample_conn.log` | lab traffic used by the Docker demo |
 | `docker/`, `compose.yaml` | Docker image and the one-command demo |
-| `notebooks/` | exploration, training and evaluation (01 to 08) |
+| `notebooks/` | exploration, training and evaluation (01 to 12) |
 | `tests/` | `pytest` tests |
 | `docs/` | charter, data notes, feature mapping, results |
 
-Run the tests with `pytest -q`.
+Run the tests with `pytest -q`. They also run, with a Docker image build, on every push.
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security problems: see
+[SECURITY.md](SECURITY.md).
 
 ## License
 
