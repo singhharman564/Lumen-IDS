@@ -22,6 +22,7 @@ import joblib
 import pandas as pd
 
 from .features import K, bundle_features
+from .attack import technique
 
 
 def _num(value):
@@ -101,6 +102,8 @@ class Detector:
                 "bundle_flows": self.k,
                 "features": {k: round(v, 3) for k, v in b["features"].items()},
             })
+            if technique(label):
+                alerts[-1]["attack"] = technique(label)
             raw.append(b["features"])
         if self.explainer:
             self.explainer.explain([(a, r) for a, r in zip(alerts, raw) if a["label"] != "benign"])

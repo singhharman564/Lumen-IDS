@@ -97,6 +97,8 @@ summary::-webkit-details-marker { display: none; }
 .tag { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: var(--c); }
 .swatch { width: 9px; height: 9px; border-radius: 2px; background: var(--c); }
 .conf { color: var(--muted); }
+.attack { color: var(--muted); font-size: .85rem; }
+.attack a { color: inherit; text-underline-offset: 2px; }
 .why { margin: 4px 0 0; font-family: Georgia, "Iowan Old Style", "Times New Roman", serif;
        font-size: 1.1rem; line-height: 1.45; max-width: 68ch; }
 .evidence { padding: 2px 16px 16px calc(16px + 9.5rem + 18px); }
@@ -224,6 +226,14 @@ function renderAlert(a) {
   const tag = el("span", "tag");
   tag.append(el("i", "swatch"), document.createTextNode(String(a.label)));
   head.append(tag, el("span", "conf", Math.round((a.confidence || 0) * 100) + "% confident"));
+  const t = a.attack;
+  if (t && typeof t.url === "string" && t.url.indexOf("https://attack.mitre.org/") === 0) {
+    const link = el("a", null, "MITRE ATT&CK " + t.id + " " + t.name);
+    link.href = t.url; link.target = "_blank"; link.rel = "noopener noreferrer";
+    const box = el("span", "attack");
+    box.append(link);
+    head.append(box);
+  }
   main.append(head, el("p", "why", whyText(a)));
   sum.append(whenBox, main);
   det.append(sum, evidence(a));

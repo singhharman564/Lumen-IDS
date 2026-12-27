@@ -1,0 +1,37 @@
+# Changelog
+
+## 1.0.0 (December 2026)
+
+First public release.
+
+### Detection
+- Random Forest (200 trees) trained on CIC-IDS2017, scoring bundles of 20 connections per source IP with
+  six behaviour features: distinct ports, distinct hosts, share of the most-used port, share with no reply,
+  and average packets sent and received.
+- Four attack families: port scan, brute force, denial of service and web attacks.
+- `lumen-detect` scores a finished Zeek `conn.log` or follows a live one, with timings per bundle.
+
+### Explanations
+- Every alert explains itself: the three features that mattered most (SHAP), compared with normal traffic,
+  in one plain-English sentence. Identical bundles share one explanation.
+- Every alert names its MITRE ATT&CK technique (T1046, T1110, T1499 or T1190), linked to MITRE's page.
+
+### Dashboard and demo
+- `lumen-dashboard`: a self-refreshing alert page with filters, evidence bars and strict security headers;
+  listens on 127.0.0.1 by default.
+- One-command Docker demo (`docker compose up --build`) that replays real lab traffic with `lumen-replay`.
+
+### Evaluation (docs/results.md, notebooks 01 to 12)
+- CIC-IDS2017 time-ordered split: 0.82% false alarms, 91.8% of attacks detected.
+- Own isolated lab and a live Zeek sensor: port scan, DoS and simple brute force detected; hydra and web
+  attacks missed.
+- Isolation Forest anomaly model, UNSW-NB15 cross-dataset test (10.1% false alarms, 44.5% detection), and
+  two improvement experiments (local normal traffic, a UDP feature) with their honest negative results.
+
+### Project
+- 17 automated tests; GitHub Actions runs them and builds the Docker image on every push.
+- CONTRIBUTING, SECURITY policy and issue templates.
+
+### Known limitations
+- Misses web attacks, hydra brute force and UDP-based attacks; does not transfer to a new network as is;
+  needs 20 connections per source; about 5 s from connection start to alert on the live sensor.

@@ -31,3 +31,5 @@ def test_demo_log_gives_documented_alerts():
     assert det.stats["flows"] == 3850
     assert det.stats["bundles"] == 191
     assert Counter(a["label"] for a in alerts) == {"portscan": 97, "dos": 49, "bruteforce": 29}
+    ids = {"portscan": "T1046", "dos": "T1499", "bruteforce": "T1110"}
+    assert all(a["attack"]["id"] == ids[a["label"]] for a in alerts)

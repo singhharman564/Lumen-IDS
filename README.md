@@ -13,7 +13,8 @@ with a plain-English reason built from SHAP values, for example:
 > share of flows to the most-used port = 0.05 (normal traffic: 0.75);
 > average packets sent per flow = 1 (normal traffic: 4.1)
 
-Alerts are written as JSON lines and shown in a small web dashboard.
+Each alert also names its MITRE ATT&CK technique (for example T1046 Network Service Discovery
+for a port scan). Alerts are written as JSON lines and shown in a small web dashboard.
 
 ![Lumen IDS dashboard showing port scan alerts with their explanations](docs/images/dashboard.png)
 
@@ -153,7 +154,7 @@ Only monitor networks you own or have permission to monitor.
 
 | Path | Contents |
 |---|---|
-| `src/lumenids/` | `features.py`, `detect.py`, `explain.py`, `dashboard.py`, `replay.py` |
+| `src/lumenids/` | `features.py`, `detect.py`, `explain.py`, `attack.py`, `dashboard.py`, `replay.py` |
 | `models/rf_window_v1.joblib` | trained model, feature list and benign baseline |
 | `demo/sample_conn.log` | lab traffic used by the Docker demo |
 | `docker/`, `compose.yaml` | Docker image and the one-command demo |
@@ -165,6 +166,20 @@ Run the tests with `pytest -q`. They also run, with a Docker image build, on eve
 
 Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). Security problems: see
 [SECURITY.md](SECURITY.md).
+
+## Roadmap (v2)
+
+Ideas for the next version, in order of expected impact. Contributions are welcome.
+
+1. **Read Zeek's application logs** (`http.log`, `ssh.log`, `ftp.log`) next to `conn.log`, to catch
+   web attacks and brute-force tools such as hydra that connection counts alone cannot see.
+2. **Train on more varied data**, including UDP-based attacks and lab attacks (for example
+   CSE-CIC-IDS2018), so UDP traffic is judged properly.
+3. **Score partial bundles after a time limit**, so slow attacks with fewer than 20 connections are
+   still checked.
+4. **Group alerts into incidents** (one port scan, one event) and add a login to the dashboard.
+
+See [CHANGELOG.md](CHANGELOG.md) for what is in each release.
 
 ## License
 
