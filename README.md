@@ -151,6 +151,10 @@ lumen-detect --model models/rf_window_v1.joblib --log conn.log --follow --explai
 lumen-dashboard --alerts alerts.jsonl
 ```
 
+For a full walk-through of watching your own network live (where to put the sensor, starting
+Zeek, the dashboard over an SSH tunnel, a test scan and what to expect), see
+**[docs/live-network.md](docs/live-network.md)**.
+
 Only monitor networks you own or have permission to monitor.
 
 ## Project layout
@@ -163,7 +167,7 @@ Only monitor networks you own or have permission to monitor.
 | `docker/`, `compose.yaml` | Docker image and the one-command demo |
 | `notebooks/` | exploration, training and evaluation (01 to 12) |
 | `tests/` | `pytest` tests |
-| `docs/` | charter, data notes, feature mapping, results; `index.html` and `alerts.json` are the online demo |
+| `docs/` | charter, data notes, feature mapping, results, live-network guide; `index.html` and `alerts.json` are the online demo |
 | `scripts/build_demo_site.py` | rebuilds the online demo from `demo/sample_conn.log` |
 
 Run the tests with `pytest -q`. They also run, with a Docker image build, on every push.

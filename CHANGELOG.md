@@ -9,6 +9,9 @@
   static web host can serve.
 - Online demo on GitHub Pages, built by `scripts/build_demo_site.py` from the sample capture.
 
+### Docs
+- `docs/live-network.md`: step-by-step guide to running Lumen IDS live on your own network.
+
 ## 1.0.0 (December 2026)
 
 First public release.
