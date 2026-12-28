@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Dashboard
+- Overview at the top: alerts shown, sources, the most common ATT&CK technique, the time covered,
+  an alerts-over-time chart coloured by attack type, and the five busiest sources.
+- `lumen-dashboard --export DIR` writes a read-only snapshot (`index.html` and `alerts.json`) that any
+  static web host can serve.
+- Online demo on GitHub Pages, built by `scripts/build_demo_site.py` from the sample capture.
+
 ## 1.0.0 (December 2026)
 
 First public release.

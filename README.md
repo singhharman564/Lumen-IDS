@@ -16,6 +16,9 @@ with a plain-English reason built from SHAP values, for example:
 Each alert also names its MITRE ATT&CK technique (for example T1046 Network Service Discovery
 for a port scan). Alerts are written as JSON lines and shown in a small web dashboard.
 
+**[See the dashboard online](https://singhharman564.github.io/Lumen-IDS/)**: a read-only
+snapshot of the demo's 175 alerts, nothing to install.
+
 ![Lumen IDS dashboard showing port scan alerts with their explanations](docs/images/dashboard.png)
 
 > Lumen IDS is a learning project by a cybersecurity student. It detects some attack
@@ -160,7 +163,8 @@ Only monitor networks you own or have permission to monitor.
 | `docker/`, `compose.yaml` | Docker image and the one-command demo |
 | `notebooks/` | exploration, training and evaluation (01 to 12) |
 | `tests/` | `pytest` tests |
-| `docs/` | charter, data notes, feature mapping, results |
+| `docs/` | charter, data notes, feature mapping, results; `index.html` and `alerts.json` are the online demo |
+| `scripts/build_demo_site.py` | rebuilds the online demo from `demo/sample_conn.log` |
 
 Run the tests with `pytest -q`. They also run, with a Docker image build, on every push.
 

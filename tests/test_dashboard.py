@@ -74,3 +74,24 @@ def test_read_alerts_only_reads_the_end_of_a_big_file(tmp_path):
     path.write_text("\n".join(json.dumps(_alert(i)) for i in range(60000)) + "\n")
     got = read_alerts(path, 5)
     assert [a["time"] for a in got] == [1.79e9 + i for i in range(59995, 60000)]
+
+
+def test_page_has_the_overview_panel(served):
+    _path, base = served
+    body = _get(base + "/")[2]
+    for part in ['id="overview"', 'id="tl"', 'id="src-list"', "Alerts over time", "Busiest sources"]:
+        assert part in body
+
+
+def test_export_writes_a_static_snapshot(tmp_path):
+    from lumenids.dashboard import export_site
+    src = tmp_path / "alerts.jsonl"
+    src.write_text("\n".join(json.dumps(_alert(i, "dos" if i % 2 else "portscan")) for i in range(6)) + "\n")
+    out = tmp_path / "site"
+    assert export_site(src, out, note='Demo <b>"note"</b>') == 6
+    data = json.loads((out / "alerts.json").read_text())
+    assert data["shown"] == 6 and data["counts"] == {"portscan": 3, "dos": 3}
+    page = (out / "index.html").read_text()
+    assert 'data-static="alerts.json"' in page
+    assert "&lt;b&gt;&quot;note&quot;&lt;/b&gt;" in page and "<b>" not in page.split("<body>")[0]
+    assert '<meta http-equiv="Content-Security-Policy"' in page

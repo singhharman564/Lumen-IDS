@@ -9,6 +9,7 @@ or inside the lab network.
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import signal
 import sys
@@ -115,11 +116,31 @@ summary::-webkit-details-marker { display: none; }
 .feats dt { color: var(--muted); } .feats dd { margin: 0; font-variant-numeric: tabular-nums; }
 .timing { margin: 10px 0 0; font-size: .85rem; color: var(--muted); }
 #empty { color: var(--muted); padding: 28px 4px; max-width: 60ch; }
+#demo { margin: 14px 0 0; padding: 10px 14px; border: 1px solid var(--line); border-radius: 6px;
+        background: var(--panel); color: var(--muted); font-size: .92rem; }
+#status.demo #dot { background: var(--focus); }
+#overview { margin: 22px 0 0; display: grid; gap: 10px; }
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
+.stat, .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 12px 14px; }
+.stat .v { display: block; font-size: 1.45rem; font-weight: 650; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.stat .k { display: block; color: var(--muted); font-size: .85rem; }
+.panels { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: 10px; }
+.panel h2 { margin: 0 0 8px; font-size: .95rem; }
+#tl svg { width: 100%; height: 110px; display: block; }
+.axis { display: flex; justify-content: space-between; gap: 8px; margin-top: 4px; font-size: .78rem; color: var(--muted); }
+.legend-row { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: .8rem; color: var(--muted); }
+.legend-row span { display: inline-flex; align-items: center; gap: 6px; }
+.legend-row span::before { content: ""; width: 9px; height: 9px; border-radius: 2px; background: var(--c); }
+#src-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+#src-list li { display: grid; gap: 1px; font-size: .9rem; }
+#src-list .ip { font-weight: 600; font-variant-numeric: tabular-nums; display: flex; justify-content: space-between; gap: 8px; }
+#src-list .mix { color: var(--muted); font-size: .82rem; }
 @media (max-width: 680px) {
   summary { grid-template-columns: 1fr; }
   .evidence { padding-left: 16px; }
   .ev { grid-template-columns: 1fr; }
   .ev-num { grid-column: 1; }
+  .panels { grid-template-columns: 1fr; }
 }
 </style>
 </head>
@@ -132,6 +153,27 @@ summary::-webkit-details-marker { display: none; }
     </div>
     <p id="status"><span id="dot"></span><span id="statustext">Connecting</span></p>
   </header>
+  <p id="demo" hidden></p>
+  <section id="overview" aria-label="Overview" hidden>
+    <div class="stats">
+      <div class="stat"><span class="v" id="s-alerts">0</span><span class="k">alerts shown</span></div>
+      <div class="stat"><span class="v" id="s-sources">0</span><span class="k" id="s-sources-k">sources raising alerts</span></div>
+      <div class="stat"><span class="v" id="s-top">-</span><span class="k" id="s-top-k">most common ATT&amp;CK technique</span></div>
+      <div class="stat"><span class="v" id="s-span">-</span><span class="k">time covered</span></div>
+    </div>
+    <div class="panels">
+      <div class="panel">
+        <h2>Alerts over time</h2>
+        <div id="tl"></div>
+        <div class="axis"><span id="tl-start"></span><span id="tl-end"></span></div>
+        <div class="legend-row" id="tl-legend"></div>
+      </div>
+      <div class="panel">
+        <h2>Busiest sources</h2>
+        <ol id="src-list"></ol>
+      </div>
+    </div>
+  </section>
   <nav id="filters" aria-label="Filter alerts by type"></nav>
   <main>
     <ol id="list"></ol>
@@ -152,6 +194,9 @@ const MEANINGS = {
 const KNOWN = ["portscan", "dos", "bruteforce", "web"];
 const opened = new Set();
 let filter = "all", last = null, lastSig = "", lastOk = 0;
+const STATIC = document.documentElement.getAttribute("data-static");
+const NOTE = document.documentElement.getAttribute("data-note");
+const SVG = "http://www.w3.org/2000/svg";
 
 function el(tag, cls, text) {
   const e = document.createElement(tag);
@@ -254,8 +299,96 @@ function renderFilters(counts, total) {
     nav.append(b);
   }
 }
+function span(sec) {
+  if (sec < 1) return "under 1 s";
+  if (sec < 90) return Math.round(sec) + " s";
+  if (sec < 5400) return Math.round(sec / 60) + " min";
+  if (sec < 172800) return Math.round(sec / 3600) + " h";
+  return Math.round(sec / 86400) + " days";
+}
+function overview(d) {
+  const box = document.getElementById("overview");
+  const alerts = d.alerts || [];
+  box.hidden = alerts.length === 0;
+  if (!alerts.length) return;
+  const times = alerts.map(function (a) { return a.time; });
+  const t0 = Math.min.apply(null, times), t1 = Math.max.apply(null, times);
+  const bySrc = {}, byTech = {};
+  for (const a of alerts) {
+    const s = String(a.src_ip);
+    bySrc[s] = bySrc[s] || { n: 0, labels: {} };
+    bySrc[s].n += 1;
+    bySrc[s].labels[a.label] = (bySrc[s].labels[a.label] || 0) + 1;
+    const key = a.attack && a.attack.id ? a.attack.id : null;
+    if (key) { byTech[key] = byTech[key] || { n: 0, name: a.attack.name }; byTech[key].n += 1; }
+  }
+  document.getElementById("s-alerts").textContent = String(d.shown);
+  const nSrc = Object.keys(bySrc).length;
+  document.getElementById("s-sources").textContent = String(nSrc);
+  document.getElementById("s-sources-k").textContent = nSrc === 1 ? "source raising alerts" : "sources raising alerts";
+  const techs = Object.keys(byTech).sort(function (x, y) { return byTech[y].n - byTech[x].n; });
+  document.getElementById("s-top").textContent = techs.length ? techs[0] : "-";
+  document.getElementById("s-top-k").textContent = techs.length ?
+    byTech[techs[0]].name + ", " + byTech[techs[0]].n + " alerts" : "most common ATT&CK technique";
+  document.getElementById("s-span").textContent = span(t1 - t0);
+
+  const N = 40, width = 400, height = 110;
+  const step = Math.max((t1 - t0) / N, 1e-9);
+  const buckets = Array.from({ length: N }, function () { return {}; });
+  for (const a of alerts) {
+    const i = Math.min(N - 1, Math.floor((a.time - t0) / step));
+    buckets[i][a.label] = (buckets[i][a.label] || 0) + 1;
+  }
+  const totals = buckets.map(function (b) { return Object.values(b).reduce(function (x, y) { return x + y; }, 0); });
+  const peak = Math.max.apply(null, totals) || 1;
+  const labels = KNOWN.filter(function (l) { return d.counts && d.counts[l]; })
+    .concat(Object.keys(d.counts || {}).filter(function (l) { return KNOWN.indexOf(l) < 0; }));
+  const svg = document.createElementNS(SVG, "svg");
+  svg.setAttribute("viewBox", "0 0 " + width + " " + height);
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", "Alerts over time: " + d.shown + " alerts, most in one slot " + peak);
+  const bw = width / N;
+  buckets.forEach(function (b, i) {
+    let y = height;
+    for (const l of labels) {
+      const n = b[l] || 0;
+      if (!n) continue;
+      const h = n / peak * (height - 4);
+      const r = document.createElementNS(SVG, "rect");
+      r.setAttribute("x", String(i * bw + 0.5));
+      r.setAttribute("width", String(Math.max(bw - 1.5, 1)));
+      r.setAttribute("y", String(y - h));
+      r.setAttribute("height", String(h));
+      r.style.fill = colour(l);
+      svg.append(r);
+      y -= h;
+    }
+  });
+  document.getElementById("tl").replaceChildren(svg);
+  document.getElementById("tl-start").textContent = when(t0);
+  document.getElementById("tl-end").textContent = when(t1);
+  const legend = document.getElementById("tl-legend");
+  legend.replaceChildren(...labels.map(function (l) {
+    const sp = el("span", null, l + " " + d.counts[l]);
+    sp.style.setProperty("--c", colour(l));
+    return sp;
+  }));
+
+  const srcs = Object.keys(bySrc).sort(function (x, y) { return bySrc[y].n - bySrc[x].n; }).slice(0, 5);
+  document.getElementById("src-list").replaceChildren(...srcs.map(function (s) {
+    const li = el("li");
+    const top = el("span", "ip");
+    top.append(el("span", null, s), el("span", null, bySrc[s].n + " alerts"));
+    const mix = Object.keys(bySrc[s].labels).sort(function (x, y) { return bySrc[s].labels[y] - bySrc[s].labels[x]; })
+      .map(function (l) { return bySrc[s].labels[l] + " " + l; }).join(", ");
+    li.append(top, el("span", "mix", mix));
+    return li;
+  }));
+}
 function render(d) {
   if (!d) return;
+  overview(d);
   renderFilters(d.counts, d.shown);
   const alerts = d.alerts.filter(function (a) { return filter === "all" || a.label === filter; })
                          .sort(function (x, y) { return y.time - x.time; });
@@ -273,6 +406,7 @@ function render(d) {
 function status() {
   const s = document.getElementById("status");
   const t = document.getElementById("statustext");
+  if (STATIC) { s.className = "demo"; t.textContent = lastOk ? "Snapshot, not live" : "Loading"; return; }
   if (!lastOk) { s.className = ""; t.textContent = "Connecting"; return; }
   const ago = Math.round((Date.now() - lastOk) / 1000);
   if (ago > 6) { s.className = "stale"; t.textContent = "No contact with the server for " + ago + " s"; }
@@ -280,7 +414,7 @@ function status() {
 }
 async function refresh() {
   try {
-    const r = await fetch("/api/alerts?limit=300", { cache: "no-store" });
+    const r = await fetch(STATIC || "/api/alerts?limit=300", { cache: "no-store" });
     if (!r.ok) throw new Error("HTTP " + r.status);
     const d = await r.json();
     lastOk = Date.now();
@@ -290,8 +424,8 @@ async function refresh() {
   } catch (e) { /* the status line shows the lost connection */ }
   status();
 }
-setInterval(refresh, 2000);
-setInterval(status, 1000);
+if (NOTE) { const n = document.getElementById("demo"); n.textContent = NOTE; n.hidden = false; }
+if (!STATIC) { setInterval(refresh, 2000); setInterval(status, 1000); }
 refresh();
 })();
 </script>
@@ -301,6 +435,37 @@ refresh();
 
 CSP = ("default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
        "connect-src 'self'; base-uri 'none'; form-action 'none'")
+
+
+def alerts_payload(alerts_path, limit=200):
+    """The JSON the page reads: the newest alerts plus a count per label."""
+    alerts_path = Path(alerts_path)
+    alerts = read_alerts(alerts_path, max(1, min(limit, 1000)))
+    counts = {}
+    for a in alerts:
+        counts[str(a.get("label"))] = counts.get(str(a.get("label")), 0) + 1
+    return {"file": alerts_path.name, "updated": time.time(), "shown": len(alerts),
+            "counts": counts, "alerts": alerts}
+
+
+def static_page(note=None, data_file="alerts.json"):
+    """The dashboard page for a static web host: reads data_file once, no live updates."""
+    attrs = f' data-static="{html.escape(data_file, quote=True)}"'
+    if note:
+        attrs += f' data-note="{html.escape(note, quote=True)}"'
+    page = PAGE.replace('<html lang="en">', f'<html lang="en"{attrs}>', 1)
+    meta = f'<meta http-equiv="Content-Security-Policy" content="{CSP}">'
+    return page.replace('<meta charset="utf-8">', '<meta charset="utf-8">\n' + meta, 1)
+
+
+def export_site(alerts_path, out_dir, note=None, limit=1000):
+    """Write a read-only snapshot (index.html + alerts.json) that any static web host can serve."""
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+    payload = alerts_payload(alerts_path, limit)
+    (out / "alerts.json").write_text(json.dumps(payload, separators=(",", ":")), encoding="utf-8")
+    (out / "index.html").write_text(static_page(note), encoding="utf-8", newline="\n")
+    return payload["shown"]
 
 
 def make_server(alerts_path, host="127.0.0.1", port=8000):
@@ -330,12 +495,7 @@ def make_server(alerts_path, host="127.0.0.1", port=8000):
                     limit = int(parse_qs(url.query).get("limit", ["200"])[0])
                 except ValueError:
                     limit = 200
-                alerts = read_alerts(alerts_path, max(1, min(limit, 1000)))
-                counts = {}
-                for a in alerts:
-                    counts[str(a.get("label"))] = counts.get(str(a.get("label")), 0) + 1
-                body = json.dumps({"file": alerts_path.name, "updated": time.time(),
-                                   "shown": len(alerts), "counts": counts, "alerts": alerts})
+                body = json.dumps(alerts_payload(alerts_path, limit))
                 self._send(200, body, "application/json")
             else:
                 self._send(404, "not found", "text/plain; charset=utf-8")
@@ -349,7 +509,14 @@ def main(argv=None):
     ap.add_argument("--host", default="127.0.0.1",
                     help="address to listen on (use 0.0.0.0 to reach it from another machine)")
     ap.add_argument("--port", type=int, default=8000)
+    ap.add_argument("--export", metavar="DIR",
+                    help="write a read-only snapshot (index.html + alerts.json) to DIR and exit")
+    ap.add_argument("--note", help="with --export: a line shown above the snapshot")
     args = ap.parse_args(argv)
+    if args.export:
+        n = export_site(args.alerts, args.export, args.note)
+        print(f"wrote a snapshot of {n} alerts to {args.export}", file=sys.stderr)
+        return 0
     server = make_server(args.alerts, args.host, args.port)
 
     def _sigterm(signum, frame):            # `docker stop` sends SIGTERM: stop like Ctrl+C
