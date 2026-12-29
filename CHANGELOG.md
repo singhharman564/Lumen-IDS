@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.1.0 (December 2026)
+
+Dashboard overview, a live online demo and a guide to running Lumen IDS on your own network.
+Detection and the model are unchanged from 1.0.0.
 
 ### Dashboard
 - Overview at the top: alerts shown, sources, the most common ATT&CK technique, the time covered,
