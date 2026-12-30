@@ -42,11 +42,14 @@ sudo /opt/zeek/bin/zeek -i eth0 LogAscii::use_json=T
 ```
 
 Replace `eth0` with your card's name. Zeek now writes `~/run/conn.log` and keeps adding to it.
-Leave this terminal open.
+Leave this terminal open. This is the simplest way to try it, and the one used in the author's lab.
 
-**Run Zeek directly like this, not through `zeekctl`.** `zeekctl` moves `conn.log` away every hour,
-and `lumen-detect --follow` does not yet switch to the new file, so alerts would stop after the
-first hour (see the v2 issue on log rotation).
+**If Zeek is already running through `zeekctl`,** that works too. Make sure `local.zeek` loads
+`policy/tuning/json-logs.zeek` (so the logs are JSON), and point the detector at the current log,
+for example `--log /opt/zeek/logs/current/conn.log`. `zeekctl` moves that file away every hour and
+starts a new one; the detector notices within a second, finishes the old file, carries on with the
+new one, and prints `... was rotated; now reading the new file`. This is covered by the tests with
+a simulated rotation; a long run under a real `zeekctl` has not been tested yet.
 
 ## 3. Install Lumen IDS
 
@@ -70,7 +73,8 @@ install that file without the `shap` line and then run `.venv/bin/pip install sh
 ```
 
 - `--follow` keeps reading new lines as Zeek writes them. It starts at the end of the file; add
-  `--from-start` to score what is already there first.
+  `--from-start` to score what is already there first. If the log does not exist yet (Zeek creates
+  it with the first finished connection), the detector says so and waits for it.
 - `--explain` adds the plain-English reason (the three features that mattered most) to each alert.
 - `--out` is the file the dashboard reads. It is started fresh each time the detector starts, so
   copy it first if you want to keep old alerts. Without `--out`, alerts are printed in the terminal.

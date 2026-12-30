@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Live mode
+- `lumen-detect --follow` survives Zeek's log rotation (`zeekctl` replaces `conn.log` every hour):
+  it reads the rest of the old file, switches to the new one and keeps flows that are part way to a
+  bundle. A truncated log is read again from the top. The summary says how many rotations it followed
+  (#24).
+- `--follow` waits for a log that does not exist yet instead of stopping with an error; without
+  `--follow`, a missing log is a one-line error and no longer empties the `--out` file.
+
 ### Docs
 - Memory measured on the 1.6 GB sensor during a live scan: detector 196 MB at peak, Zeek 260 MB, no swap
   (`docs/results.md`, README results table).
