@@ -1,0 +1,78 @@
+<!--
+  Lumen IDS rules for Wazuh (tested with Wazuh 4.14).
+
+  Lumen IDS writes one JSON alert per line to alerts.jsonl. A Wazuh agent (or the manager itself)
+  reads that file with <log_format>json</log_format>; Wazuh's built-in JSON decoder turns every key
+  into a field (nested keys with dots, for example attack.id). These rules recognise Lumen alerts,
+  give each attack family a level and its MITRE ATT&CK technique, and raise a higher alert when one
+  source keeps triggering.
+
+  Install: copy to /var/ossec/etc/rules/lumen_rules.xml on the Wazuh manager and restart it.
+  Rule ids 100500-100599 are reserved here; change them if they clash with your own local rules.
+-->
+<group name="lumen_ids,ids,">
+
+  <!-- Any Lumen IDS alert: a JSON line with bundle_flows (only Lumen writes that) and a label. -->
+  <rule id="100500" level="0">
+    <decoded_as>json</decoded_as>
+    <field name="bundle_flows">^\d+$</field>
+    <field name="label">\w</field>
+    <description>Lumen IDS: alert</description>
+  </rule>
+
+  <rule id="100510" level="8">
+    <if_sid>100500</if_sid>
+    <field name="label">^portscan$</field>
+    <description>Lumen IDS: port scan from $(src_ip) (confidence $(confidence))</description>
+    <mitre>
+      <id>T1046</id>
+    </mitre>
+    <group>lumen_ids_alert,recon,</group>
+  </rule>
+
+  <rule id="100511" level="10">
+    <if_sid>100500</if_sid>
+    <field name="label">^bruteforce$</field>
+    <description>Lumen IDS: brute-force login attempts from $(src_ip) (confidence $(confidence))</description>
+    <mitre>
+      <id>T1110</id>
+    </mitre>
+    <group>lumen_ids_alert,</group>
+  </rule>
+
+  <rule id="100512" level="10">
+    <if_sid>100500</if_sid>
+    <field name="label">^dos$</field>
+    <description>Lumen IDS: denial of service from $(src_ip) (confidence $(confidence))</description>
+    <mitre>
+      <id>T1499</id>
+    </mitre>
+    <group>lumen_ids_alert,</group>
+  </rule>
+
+  <rule id="100513" level="10">
+    <if_sid>100500</if_sid>
+    <field name="label">^web$</field>
+    <description>Lumen IDS: web attack from $(src_ip) (confidence $(confidence))</description>
+    <mitre>
+      <id>T1190</id>
+    </mitre>
+    <group>lumen_ids_alert,</group>
+  </rule>
+
+  <!-- A label these rules do not know yet (for example from a newer model): still shown. -->
+  <rule id="100519" level="6">
+    <if_sid>100500</if_sid>
+    <description>Lumen IDS: $(label) from $(src_ip) (confidence $(confidence))</description>
+    <group>lumen_ids_alert,</group>
+  </rule>
+
+  <!-- The same source keeps raising alerts: one higher-level alert on top of the individual ones. -->
+  <rule id="100520" level="12" frequency="10" timeframe="120">
+    <if_matched_group>lumen_ids_alert</if_matched_group>
+    <same_field>src_ip</same_field>
+    <description>Lumen IDS: 10 or more alerts from $(src_ip) within 2 minutes</description>
+    <group>lumen_ids_alert,lumen_ids_repeated,</group>
+  </rule>
+
+</group>

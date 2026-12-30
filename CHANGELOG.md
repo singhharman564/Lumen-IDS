@@ -10,6 +10,11 @@
 - `--follow` waits for a log that does not exist yet instead of stopping with an error; without
   `--follow`, a missing log is a one-line error and no longer empties the `--out` file.
 
+### Integrations
+- `integrations/wazuh/`: Wazuh rules for Lumen alerts (a level and ATT&CK technique per attack family,
+  plus a level-12 alert when one source raises 10 alerts in 2 minutes), the `localfile` block, sample
+  alerts and `test_rules.sh`, checked against Wazuh 4.14.8 (#25, in progress).
+
 ### Docs
 - Memory measured on the 1.6 GB sensor during a live scan: detector 196 MB at peak, Zeek 260 MB, no swap
   (`docs/results.md`, README results table).
