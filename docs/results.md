@@ -328,6 +328,29 @@ bars comparing the alert with normal traffic. Scoring meets the one-second
 charter goal; the end-to-end delay of about 5 s occurs before the detector
 reads the log line and is currently unexplained.
 
+## Memory on the sensor (30 Dec 2026)
+
+Same setup as the live dashboard test (detector run with --follow --explain, nmap -sS -p 1-3000
+from Kali against Metasploitable), with a monitor logging `free -m` and each process's resident
+memory (RSS) every 2 s. Sensor: Ubuntu VM, 2 CPU cores, 1,642 MB RAM, 2 GB swap.
+
+|Measure|Idle (model and SHAP loaded)|Peak during the scan|
+|-|-|-|
+|Detector (lumen-detect)|193 MB|196 MB|
+|Zeek|248 MB|260 MB|
+|Whole sensor, used|755 MB (384 MB before Zeek and Lumen started)|877 MB|
+|Whole sensor, available|885 MB|765 MB (lowest)|
+|Swap used|0|0|
+
+The scan gave the same detection result as the 14 Dec test: 3,002 flows, 150 bundles, 149
+portscan alerts, scoring median 52 ms (max 217 ms), flow start to alert median 5.28 s (max
+6.18 s), explanations 3 calculated and 146 reused from cache.
+
+The detector's memory hardly grows under load: almost all of its 193 MB is Python, scikit-learn,
+SHAP and the model, loaded once at start. Zeek and Lumen IDS together raised the sensor's memory
+use by about 0.5 GB at peak, and swap was never used. This was measured on one 3,000-port scan;
+longer or busier traffic has not been tested.
+
 ## Docker demo (18 Dec 2026)
 
 One command (`docker compose up --build`) builds an image with the detector and the

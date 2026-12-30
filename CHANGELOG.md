@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Docs
+- Memory measured on the 1.6 GB sensor during a live scan: detector 196 MB at peak, Zeek 260 MB, no swap
+  (`docs/results.md`, README results table).
+
 ## 1.1.0 (December 2026)
 
 Dashboard overview, a live online demo and a guide to running Lumen IDS on your own network.

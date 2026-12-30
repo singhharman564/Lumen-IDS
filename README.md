@@ -99,6 +99,7 @@ All lab attacks were run only inside an isolated VirtualBox network.
 | Lab, hydra brute force | 0% detected |
 | Lab, web attacks | 0 of 4 |
 | Live on a Zeek sensor (nmap -sS -p 1-3000) | 149 of 150 bundles alerted; scoring median 57 ms |
+| Memory on the sensor (1.6 GB VM) | detector 196 MB at peak, Zeek 260 MB; swap never used |
 | UNSW-NB15, never trained on (cross-dataset) | false alarm rate 10.1%, detection 44.5% |
 
 **Further experiments** (all in [docs/results.md](docs/results.md), notebooks 09 to 12):
